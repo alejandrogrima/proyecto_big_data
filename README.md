@@ -20,7 +20,8 @@ API + fuentes externas → raw → staging (+ quarantine) → dw (estrella) → 
 ```bash
 # 1. Clonar el repositorio
 git clone <url-del-repo>
-cd aruba_pipeline
+cd proyecto_big_data
+
 
 # 2. Crear el fichero de configuración y rellenar la contraseña
 cp .env.example .env          # en Windows (PowerShell): copy .env.example .env
