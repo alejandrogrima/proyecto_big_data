@@ -25,18 +25,21 @@ def main(mode: str) -> None:
         run_id = start_run(conn, mode)      # número de lote de esta ejecución
         log.info("Inicio de la ejecución %s (modo %s)", run_id, mode)
         try:
-            extract.run(conn, run_id, mode)   # A: API → raw
-            external.run(conn, run_id)        # C: fuentes externas → raw
-            transform.run(conn, run_id)       # B: raw → staging (+ quarantine)
-            load.run(conn, run_id)            # D: staging → dw
-            quality.run(conn, run_id)         # C: controles + informe
+            summary = extract.run(conn, run_id, mode)   # A: API → raw
+            external.run(conn, run_id)                  # C: fuentes externas → raw
+            transform.run(conn, run_id)                 # B: raw → staging (+ quarantine)
+            load.run(conn, run_id)                      # D: staging → dw
+            quality.run(conn, run_id)                   # C: controles + informe
         except Exception as exc:
             conn.rollback()
             end_run(conn, run_id, status="failed", error=str(exc))
             log.exception("La ejecución %s ha fallado", run_id)
             raise
-        end_run(conn, run_id)
-        log.info("Ejecución %s terminada correctamente", run_id)
+        # Si algún endpoint de la API falló, la ejecución queda como "partial":
+        # lo ya extraído se procesa y la próxima incremental retoma desde el watermark.
+        status = "success" if summary["status"] == "success" else "partial"
+        end_run(conn, run_id, status=status)
+        log.info("Ejecución %s terminada: %s", run_id, status)
 
 
 if __name__ == "__main__":

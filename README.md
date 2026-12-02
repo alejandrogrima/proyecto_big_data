@@ -19,9 +19,8 @@ API + fuentes externas → raw → staging (+ quarantine) → dw (estrella) → 
 
 ```bash
 # 1. Clonar el repositorio
-git clone <url-del-repo>
+git clone https://github.com/alejandrogrima/proyecto_big_data.git
 cd proyecto_big_data
-
 
 # 2. Crear el fichero de configuración y rellenar la contraseña
 cp .env.example .env          # en Windows (PowerShell): copy .env.example .env
@@ -44,6 +43,22 @@ python main.py --mode incremental   # solo lo nuevo desde la última carga
 pytest                              # tests
 ```
 
+Para el modo `seed`, copia en `data/fase1/` los ficheros descargados en la Fase 1 (`stations.json`, `pois.json`, `roads.json`, `poi_types.json`, `road_types.json`, `readings.csv`, `events.json`).
+
+### Extracción por separado
+
+La extracción también se puede lanzar sola (detalle en `docs/extraccion.md`):
+
+```bash
+python -m src.extract --seed data/fase1   # llena raw con los ficheros de la Fase 1
+python -m src.extract                     # incremental desde el watermark (con VPN)
+python -m src.extract --mode full         # completa desde 2020
+python -m src.extract --dry-run           # planifica sin llamar a la API
+python -m src.extract --audit             # comprueba huecos y solapes en raw
+```
+
+Ventanas, reintentos y endpoints se configuran en `config/extract.json` (sin credenciales).
+
 Conexión desde Power BI: *Obtener datos → Base de datos PostgreSQL*, servidor `localhost`, base de datos `aruba`, usuario y contraseña del `.env`.
 
 Para borrar la base de datos y probar una carga desde cero: `docker compose down -v` y `docker compose up -d`.
@@ -53,7 +68,7 @@ Para borrar la base de datos y probar una carga desde cero: `docker compose down
 | Carpeta | Contenido | Responsable |
 |---|---|---|
 | `main.py`, `src/utils/`, `docker-compose.yml`, `sql/init/` | Orquestación, conexión, configuración, logs | Alejandro |
-| `src/extract/` | API → raw | A |
+| `src/extract/`, `config/extract.json`, `sql/ddl/01_meta_raw.sql` | API → raw, watermarks y log de ejecuciones | A |
 | `src/transform/` | raw → staging + cuarentena | B |
 | `src/external/`, `src/quality/` | Fuentes externas y controles de calidad | C |
 | `src/load/`, `sql/ddl/` | Modelo en estrella y carga | D |

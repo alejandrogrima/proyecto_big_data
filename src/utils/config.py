@@ -16,7 +16,7 @@ class Settings:
     db_name: str = os.getenv("POSTGRES_DB", "aruba")
     db_host: str = os.getenv("POSTGRES_HOST", "localhost")
     db_port: int = int(os.getenv("POSTGRES_PORT", "5432"))
-    api_base_url: str = os.getenv("API_BASE_URL", "")
+    api_base_url: str = os.getenv("ARUBA_API_URL", "")
     seed_dir: Path = ROOT / os.getenv("SEED_DIR", "data/fase1")
     log_level: str = os.getenv("LOG_LEVEL", "INFO")
 
