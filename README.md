@@ -1,0 +1,71 @@
+# Pipeline de carga · Isla de Aruba
+
+Proyecto de Big Data I · Fase 2 (Data Preparation).
+Extrae los datos de la API del Gobierno de Aruba y de fuentes públicas externas, los limpia y los carga en un modelo en estrella en PostgreSQL para analizarlos con Power BI.
+
+```
+API + fuentes externas → raw → staging (+ quarantine) → dw (estrella) → Power BI
+                         meta: ejecuciones · watermarks · calidad
+```
+
+## Requisitos
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (en Windows, con WSL2 activado)
+- Python 3.11 o superior
+- Git
+- VPN de la universidad conectada (solo para extraer de la API)
+
+## Instalación desde cero
+
+```bash
+# 1. Clonar el repositorio
+git clone <url-del-repo>
+cd aruba_pipeline
+
+# 2. Crear el fichero de configuración y rellenar la contraseña
+cp .env.example .env          # en Windows (PowerShell): copy .env.example .env
+
+# 3. Arrancar la base de datos
+docker compose up -d
+
+# 4. Crear el entorno de Python e instalar dependencias
+python -m venv .venv
+.venv\Scripts\activate        # Windows  ·  en Mac/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Ejecución
+
+```bash
+python main.py --mode seed          # primera carga desde los ficheros de la Fase 1 (en data/fase1/)
+python main.py --mode full          # carga completa desde la API
+python main.py --mode incremental   # solo lo nuevo desde la última carga
+pytest                              # tests
+```
+
+Conexión desde Power BI: *Obtener datos → Base de datos PostgreSQL*, servidor `localhost`, base de datos `aruba`, usuario y contraseña del `.env`.
+
+Para borrar la base de datos y probar una carga desde cero: `docker compose down -v` y `docker compose up -d`.
+
+## Estructura
+
+| Carpeta | Contenido | Responsable |
+|---|---|---|
+| `main.py`, `src/utils/`, `docker-compose.yml`, `sql/init/` | Orquestación, conexión, configuración, logs | Alejandro |
+| `src/extract/` | API → raw | A |
+| `src/transform/` | raw → staging + cuarentena | B |
+| `src/external/`, `src/quality/` | Fuentes externas y controles de calidad | C |
+| `src/load/`, `sql/ddl/` | Modelo en estrella y carga | D |
+| `tests/` | Tests de cada módulo | Cada uno el suyo |
+| `docs/` | Registro de decisiones y tabla de trazabilidad | Todos |
+| `notebooks/` | Exploración (no forma parte del pipeline) | Todos |
+
+## Cómo trabajamos
+
+1. Cada uno trabaja en **su rama** y **solo toca su carpeta**. Los ficheros compartidos (`main.py`, `src/utils/`, `docker-compose.yml`) se cambian a través de Alejandro.
+2. Antes de empezar: `git pull` en `main` y traerlo a tu rama.
+3. Commits pequeños y frecuentes, con mensajes que digan qué cambia.
+4. Todo entra en `main` mediante **pull request**, revisado por otro compañero.
+5. Nunca se suben datos ni el `.env`.
+6. El código del pipeline va en `.py`; los notebooks son solo para explorar.
+7. Si añades una librería, añádela a `requirements.txt` en tu pull request.

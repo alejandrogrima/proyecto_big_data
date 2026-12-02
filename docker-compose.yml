@@ -1,0 +1,21 @@
+# Base de datos del pipeline: PostgreSQL 16 + PostGIS.
+# Uso:  docker compose up -d      (arrancar)
+#       docker compose down       (parar, conserva los datos)
+#       docker compose down -v    (parar y BORRAR los datos, para probar una carga desde cero)
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: aruba_db
+    env_file: .env
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data          # los datos viven aquí y sobreviven a reinicios
+      - ./sql/init:/docker-entrypoint-initdb.d   # se ejecuta solo la primera vez que se crea la BD
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
