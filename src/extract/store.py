@@ -155,6 +155,12 @@ class PostgresStore:
         self._exec(self._upsert_watermark_sql(), (endpoint, entity, value, run_id))
         self.conn.commit()
 
+    def last_extracted_at(self, endpoint):
+        """Fecha de la última respuesta guardada de un endpoint (None si no hay ninguna)."""
+        row = self._one("SELECT max(extracted_at) FROM raw.api_responses WHERE endpoint = %s",
+                        (endpoint,))
+        return parse_ts(row[0]) if row and row[0] else None
+
     def latest_inventory_ids(self, endpoint, id_field="id"):
         """Ids del último snapshot de inventario guardado (p. ej. estaciones para las lecturas)."""
         rows = self._all("""WITH last AS (

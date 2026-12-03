@@ -50,10 +50,15 @@ class MemoryStore:
             self.responses.append({"run_id": run_id, "endpoint": endpoint, "entity": entity,
                                    "window": window, "payload": json.loads(payload_text),
                                    "record_count": record_count, "saturated": saturated,
-                                   "params": resp_meta.get("params"), "source": source})
+                                   "params": resp_meta.get("params"), "source": source,
+                                   "extracted_at": parse_ts(resp_meta.get("extracted_at"))})
         if advance_watermark and window is not None:
             self.set_watermark(endpoint, entity, window.end, run_id)
         return new
+
+    def last_extracted_at(self, endpoint):
+        dates = [r["extracted_at"] for r in self.responses if r["endpoint"] == endpoint and r["extracted_at"]]
+        return max(dates) if dates else None
 
     def latest_inventory_ids(self, endpoint, id_field="id"):
         rows = [r for r in self.responses if r["endpoint"] == endpoint]

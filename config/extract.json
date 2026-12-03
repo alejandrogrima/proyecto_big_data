@@ -7,7 +7,10 @@
     "pause_seconds": 0.1,
     "max_retries": 5,
     "backoff_seconds": [1, 2, 4, 8, 16],
-    "retry_statuses": [429, 500, 502, 503, 504]
+    "retry_statuses": [429, 500, 502, 503, 504],
+    "_health": "Antes de extraer se comprueba que la API responde (fuera de /api/v1). Si no hay conexión (VPN caída), no se intenta nada más",
+    "health_path": "/health",
+    "health_timeout_seconds": 10
   },
 
   "time": {
@@ -18,6 +21,8 @@
   },
 
   "inventory": {
+    "_refresh": "En modo incremental, el inventario solo se vuelve a descargar si la última copia tiene más de refresh_hours (0 = siempre)",
+    "refresh_hours": 24,
     "stations":   {"path": "/stations", "page_size": 20},
     "pois":       {"path": "/pois",     "page_size": 50},
     "roads":      {"path": "/roads",    "page_size": 20},

@@ -2,6 +2,9 @@
 import json
 import os
 from dataclasses import dataclass, field
+from datetime import timedelta
+
+import requests
 
 from .http_client import ApiClient, ApiError
 from .inventory import extract_catalog, extract_paginated
@@ -75,9 +78,19 @@ def run_extract(conn, mode="incremental", endpoints=None, since=None, until=None
                                        "dry_run": dry_run, "base_url": base_url})
     log.info("Run %s · modo %s · %s", run_id, mode, ", ".join(wanted))
     try:
+        if not dry_run and not _api_reachable(client, cfg, log):
+            raise _ApiUnreachable()
         station_ids = None
+        refresh_hours = cfg["inventory"].get("refresh_hours", 0)
         for name in [e for e in INVENTORY_ORDER if e in wanted]:
             icfg = cfg["inventory"][name]
+            # En incremental, el inventario (casi estático) solo se vuelve a descargar si
+            # la última copia tiene más de refresh_hours. En full, o si se pide
+            # expresamente con -e, se descarga siempre.
+            if mode == "incremental" and not endpoints and _inventory_is_fresh(store, name, refresh_hours):
+                ctx.stats.get(name)["status"] = "up_to_date"
+                log.info("%s: copia de hace menos de %d h, no se vuelve a descargar", name, refresh_hours)
+                continue
             try:
                 if dry_run:
                     log.info("[dry-run] inventario %s", name)
@@ -101,6 +114,8 @@ def run_extract(conn, mode="incremental", endpoints=None, since=None, until=None
                 extract_readings(ctx, station_ids)
         if "events" in wanted:
             extract_events(ctx)
+    except _ApiUnreachable:
+        _fail(ctx, "api", "*", RuntimeError(API_UNREACHABLE_MSG))
     finally:
         for (ep, ent), st in ctx.stats.items.items():
             if st["status"] == "pending":
@@ -120,6 +135,44 @@ def run_extract(conn, mode="incremental", endpoints=None, since=None, until=None
             "retries": client.retries_total, "records": ctx.stats.records, "errors": errors,
             "endpoints": ctx.stats.by_endpoint(),
             "detail": {f"{ep}|{ent}": st for (ep, ent), st in ctx.stats.items.items()}}
+
+
+API_UNREACHABLE_MSG = ("La API no responde (¿está conectada la VPN?). No se ha extraído nada "
+                       "y los watermarks no cambian: vuelve a ejecutar cuando haya conexión.")
+
+
+class _ApiUnreachable(Exception):
+    """La comprobación previa no llega a la API: no tiene sentido seguir."""
+
+
+def _api_reachable(client, cfg, log):
+    """Comprueba en unos segundos que hay conexión con la API antes de extraer.
+
+    Cuenta como accesible cualquier respuesta HTTP (aunque sea un error): lo que se
+    detecta es la falta de red (VPN caída, servidor apagado). Sin esto, cada endpoint
+    agotaría sus 5 reintentos y una ejecución sin VPN tardaría más de media hora.
+    """
+    path = cfg["api"].get("health_path")
+    if not path:
+        return True
+    url = client.base_url.split("/api/")[0] + path
+    try:
+        client.session.get(url, timeout=cfg["api"].get("health_timeout_seconds", 10))
+        return True
+    except (requests.ConnectionError, requests.Timeout) as exc:
+        log.error("Sin conexión con la API en %s: %s", url, exc)
+        return False
+
+
+def _inventory_is_fresh(store, endpoint, refresh_hours):
+    """True si la última descarga de ese inventario tiene menos de refresh_hours.
+
+    Se compara con el reloj real porque extracted_at también se guarda con el reloj real.
+    """
+    if not refresh_hours:
+        return False
+    last = store.last_extracted_at(endpoint)
+    return last is not None and now_utc() - last < timedelta(hours=refresh_hours)
 
 
 def _fail(ctx, endpoint, entity, exc):

@@ -35,9 +35,10 @@ def main(mode: str) -> None:
             end_run(conn, run_id, status="failed", error=str(exc))
             log.exception("La ejecución %s ha fallado", run_id)
             raise
-        # Si algún endpoint de la API falló, la ejecución queda como "partial":
-        # lo ya extraído se procesa y la próxima incremental retoma desde el watermark.
-        status = "success" if summary["status"] == "success" else "partial"
+        # success: todo bien · partial: algún endpoint falló · failed: no se extrajo nada
+        # (p. ej. sin VPN). En los dos últimos casos, la próxima incremental retoma
+        # desde el watermark, así que basta con volver a ejecutar.
+        status = summary["status"] if summary["status"] in ("success", "partial", "failed") else "partial"
         end_run(conn, run_id, status=status)
         log.info("Ejecución %s terminada: %s", run_id, status)
 

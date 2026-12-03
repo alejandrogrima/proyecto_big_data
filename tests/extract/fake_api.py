@@ -106,6 +106,8 @@ def make_handler(state):
             if state.fail_every and state.requests % state.fail_every == 0:
                 return self.send(503, {"detail": "temporarily unavailable"})
             path = u.path
+            if path == "/health":
+                return self.send(200, {"status": "ok"})
             if not path.startswith("/api/v1/"):
                 return self.send(404, {"detail": "Not Found"})
             parts = path[len("/api/v1/"):].strip("/").split("/")

@@ -30,12 +30,14 @@ Códigos de salida: 0 éxito, 1 parcial, 2 fallo.
 
 | Endpoint | Tipo | Estrategia | Entidad del watermark |
 | --- | --- | --- | --- |
-| `/stations`, `/pois`, `/roads` | Inventario paginado (`limit` máx. 20 / 50 / 20) | Completa en cada ejecución | — |
-| `/pois/types`, `/roads/types` | Catálogos | Completa en cada ejecución | — |
+| `/stations`, `/pois`, `/roads` | Inventario paginado (`limit` máx. 20 / 50 / 20) | Completa en modo `full`; en incremental, solo si la última copia tiene más de 24 h (`refresh_hours`) | — |
+| `/pois/types`, `/roads/types` | Catálogos | Completa en modo `full`; en incremental, solo si la última copia tiene más de 24 h (`refresh_hours`) | — |
 | `/stations/{id}/readings` (no documentado) | Time-gated | Incremental por ventanas | Una por estación |
 | `/events` (no documentado) | Time-gated | Incremental + relectura de 7 días | `*` |
 | `/events/{id}` (no documentado) | Detalle | Solo para eventos activos, en cada ejecución | — |
 | `/export/*` | Requiere `X-Session-Token` (401) | No se usa (Fase 1, problema 14) | — |
+
+**Inventario en las cargas incrementales.** Las carreteras necesitan varias pasadas para esquivar el fallo de paginación (en la primera prueba real, más de 25 minutos). Como el inventario casi no cambia, el modo incremental no lo vuelve a descargar si la última copia tiene menos de 24 h: las lecturas usan las estaciones de esa copia. Se fuerza con `--mode full` o con `-e stations pois roads`.
 
 ## Ventanas temporales sin huecos ni solapes
 
@@ -83,6 +85,7 @@ Así la carga completa pasa de unas 10.000 peticiones a unas 1.000 y somos más 
 | 429, 500, 502, 503, 504, timeout, error de conexión | Hasta 5 reintentos con esperas de 1, 2, 4, 8 y 16 s; se respeta `Retry-After` si viene |
 | Otro 4xx (401, 404, 422) | Error definitivo, sin reintentos |
 | Ventana fallida tras los reintentos | Esa serie se detiene; su watermark se queda en el último tramo bueno y las demás series siguen. La ejecución queda como `partial` |
+| Sin conexión con la API (VPN caída, servidor apagado) | Antes de extraer se hace una petición a `/health` con 10 s de espera. Si no hay respuesta, no se intenta ningún endpoint, ningún watermark cambia y la ejecución queda como `failed` con el aviso "¿está conectada la VPN?". Sin esta comprobación, cada endpoint agotaba sus reintentos y una ejecución sin VPN tardó 34 minutos en la primera prueba |
 | Paginación de `/roads` que repite y omite (problema 2) | Si una pasada no llega a `total` ids únicos, se repite con otros `limit` (20, 19, 17, 13, 11, 7, 5, 3). Si aun así faltan, se registra como error |
 | Ritmo | Pausa de 0,1 s antes de cada petición; timeout de 60 s |
 
