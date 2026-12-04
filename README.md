@@ -59,6 +59,20 @@ python -m src.extract --audit             # comprueba huecos y solapes en raw
 
 Ventanas, reintentos y endpoints se configuran en `config/extract.json` (sin credenciales).
 
+### Transformación por separado
+
+La transformación también se puede lanzar sola (detalle en `docs/transformacion.md`):
+
+```bash
+python -m src.transform                        # incremental: lo nuevo de raw desde su watermark
+python -m src.transform --mode full            # reprocesa todo raw (idempotente)
+python -m src.transform -e readings            # solo algunas entidades
+python -m src.transform --diagnose             # comprueba la zona horaria y el ciclo diario
+python -m src.transform --export-traceability  # regenera docs/trazabilidad.md desde el código
+```
+
+Rangos, caja de la isla, zona horaria y criterio del día duplicado se configuran en `config/transform.json`.
+
 Conexión desde Power BI: *Obtener datos → Base de datos PostgreSQL*, servidor `localhost`, base de datos `aruba`, usuario y contraseña del `.env`.
 
 Para borrar la base de datos y probar una carga desde cero: `docker compose down -v` y `docker compose up -d`.
@@ -69,7 +83,7 @@ Para borrar la base de datos y probar una carga desde cero: `docker compose down
 |---|---|---|
 | `main.py`, `src/utils/`, `docker-compose.yml`, `sql/init/` | Orquestación, conexión, configuración, logs | Alejandro |
 | `src/extract/`, `config/extract.json`, `sql/ddl/01_meta_raw.sql` | API → raw, watermarks y log de ejecuciones | A |
-| `src/transform/` | raw → staging + cuarentena | B |
+| `src/transform/`, `config/transform.json`, `sql/ddl/02_staging.sql` | raw → staging + cuarentena, reglas de calidad, historial de eventos | B |
 | `src/external/`, `src/quality/` | Fuentes externas y controles de calidad | C |
 | `src/load/`, `sql/ddl/` | Modelo en estrella y carga | D |
 | `tests/` | Tests de cada módulo | Cada uno el suyo |

@@ -25,22 +25,39 @@ def main(mode: str) -> None:
         run_id = start_run(conn, mode)      # número de lote de esta ejecución
         log.info("Inicio de la ejecución %s (modo %s)", run_id, mode)
         try:
-            summary = extract.run(conn, run_id, mode)   # A: API → raw
-            external.run(conn, run_id)                  # C: fuentes externas → raw
-            transform.run(conn, run_id)                 # B: raw → staging (+ quarantine)
-            load.run(conn, run_id)                      # D: staging → dw
-            quality.run(conn, run_id)                   # C: controles + informe
+            results = {
+                "extract": extract.run(conn, run_id, mode),      # A: API → raw
+                "external": external.run(conn, run_id),          # C: fuentes externas → raw
+                "transform": transform.run(conn, run_id, mode),  # B: raw → staging (+ quarantine)
+                "load": load.run(conn, run_id),                  # D: staging → dw
+                "quality": quality.run(conn, run_id),            # C: controles + informe
+            }
         except Exception as exc:
             conn.rollback()
             end_run(conn, run_id, status="failed", error=str(exc))
             log.exception("La ejecución %s ha fallado", run_id)
             raise
-        # success: todo bien · partial: algún endpoint falló · failed: no se extrajo nada
-        # (p. ej. sin VPN). En los dos últimos casos, la próxima incremental retoma
-        # desde el watermark, así que basta con volver a ejecutar.
-        status = summary["status"] if summary["status"] in ("success", "partial", "failed") else "partial"
+        # El estado de la ejecución es el peor de los bloques:
+        # success: todo bien · partial: algo falló a medias · failed: un bloque no pudo hacer nada
+        # (p. ej. la extracción sin VPN). Cada bloque tiene su watermark, así que basta con
+        # volver a ejecutar: retoma donde se quedó.
+        status = _worst_status(results)
         end_run(conn, run_id, status=status)
-        log.info("Ejecución %s terminada: %s", run_id, status)
+        log.info("Ejecución %s terminada: %s (%s)", run_id, status,
+                 ", ".join(f"{b}={_status_of(r)}" for b, r in results.items() if r))
+
+
+RANK = {"success": 0, "partial": 1, "failed": 2}
+
+
+def _status_of(result) -> str:
+    """Estado que devuelve un bloque. Los bloques que aún no devuelven nada cuentan como success."""
+    status = (result or {}).get("status", "success")
+    return status if status in RANK else "partial"
+
+
+def _worst_status(results: dict) -> str:
+    return max((_status_of(r) for r in results.values()), key=RANK.get)
 
 
 if __name__ == "__main__":

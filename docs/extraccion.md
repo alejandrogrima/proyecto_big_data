@@ -30,14 +30,14 @@ Códigos de salida: 0 éxito, 1 parcial, 2 fallo.
 
 | Endpoint | Tipo | Estrategia | Entidad del watermark |
 | --- | --- | --- | --- |
-| `/stations`, `/pois`, `/roads` | Inventario paginado (`limit` máx. 20 / 50 / 20) | Completa en modo `full`; en incremental, solo si la última copia tiene más de 24 h (`refresh_hours`) | — |
-| `/pois/types`, `/roads/types` | Catálogos | Completa en modo `full`; en incremental, solo si la última copia tiene más de 24 h (`refresh_hours`) | — |
+| `/stations`, `/pois`, `/roads` | Inventario paginado (`limit` máx. 20 / 50 / 20) | Completa en modo `full`; en incremental, solo si la última copia tiene más de una semana (`refresh_hours` = 168 h) | — |
+| `/pois/types`, `/roads/types` | Catálogos | Completa en modo `full`; en incremental, solo si la última copia tiene más de una semana (`refresh_hours` = 168 h) | — |
 | `/stations/{id}/readings` (no documentado) | Time-gated | Incremental por ventanas | Una por estación |
 | `/events` (no documentado) | Time-gated | Incremental + relectura de 7 días | `*` |
 | `/events/{id}` (no documentado) | Detalle | Solo para eventos activos, en cada ejecución | — |
 | `/export/*` | Requiere `X-Session-Token` (401) | No se usa (Fase 1, problema 14) | — |
 
-**Inventario en las cargas incrementales.** Las carreteras necesitan varias pasadas para esquivar el fallo de paginación (en la primera prueba real, más de 25 minutos). Como el inventario casi no cambia, el modo incremental no lo vuelve a descargar si la última copia tiene menos de 24 h: las lecturas usan las estaciones de esa copia. Se fuerza con `--mode full` o con `-e stations pois roads`.
+**Inventario en las cargas incrementales.** Las carreteras necesitan varias pasadas para esquivar el fallo de paginación (en la primera prueba real, más de 25 minutos). Como el inventario casi no cambia, el modo incremental no lo vuelve a descargar si la última copia tiene menos de una semana (168 h): las lecturas usan las estaciones de esa copia. Se fuerza con `--mode full` o con `-e stations pois roads`.
 
 ## Ventanas temporales sin huecos ni solapes
 

@@ -22,7 +22,7 @@
 
   "inventory": {
     "_refresh": "En modo incremental, el inventario solo se vuelve a descargar si la última copia tiene más de refresh_hours (0 = siempre)",
-    "refresh_hours": 24,
+    "refresh_hours": 168,
     "stations":   {"path": "/stations", "page_size": 20},
     "pois":       {"path": "/pois",     "page_size": 50},
     "roads":      {"path": "/roads",    "page_size": 20},

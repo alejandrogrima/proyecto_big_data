@@ -1,5 +1,5 @@
 """En modo incremental, el inventario no se vuelve a descargar si tiene menos de
-refresh_hours (24 h por defecto). En full, o si se pide con -e, se descarga siempre."""
+refresh_hours (una semana por defecto). En full, o si se pide con -e, se descarga siempre."""
 from tests.extract.memory_store import MemoryStore
 
 UNTIL = "2020-01-03T00:00:00Z"

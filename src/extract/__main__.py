@@ -43,8 +43,9 @@ def main(argv=None):
     conn = connect()
     store = PostgresStore(conn)
     try:
+        # Las tablas se crean siempre (el DDL es idempotente), igual que hace main.py.
+        store.init_schema()
         if a.init_db:
-            store.init_schema()
             print("Esquemas meta y raw listos")
             return 0
         if a.reset_watermark:

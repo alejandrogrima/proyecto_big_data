@@ -1,0 +1,57 @@
+{
+  "_comment": "Transformación Fase 2 (Persona B). Todo lo que se puede ajustar sin tocar código. Sin credenciales.",
+
+  "time": {
+    "_comment": "Decisión del documento de propuestas: el timestamp de la API se interpreta en la zona del servidor (etiquetado 'Z' pero en realidad hora local), se convierte a UTC (ts_utc) y se guarda también ts_local (America/Aruba, UTC-4, sin horario de verano). Si el diagnóstico (--diagnose) detecta horario de verano en el servidor, cambiar source_timezone aquí y reprocesar con --mode full.",
+    "source_timezone": "America/Aruba",
+    "local_timezone": "America/Aruba"
+  },
+
+  "bbox": {
+    "_comment": "Caja que contiene la isla (la de la Fase 1)",
+    "lat": [12.38, 12.66],
+    "lon": [-70.10, -69.84]
+  },
+
+  "batch": {"responses_per_fetch": 3},
+
+  "readings": {
+    "ranges": {
+      "temperature_c": [15, 40],
+      "humidity_pct": [0, 100],
+      "wind_speed_kmh": [0, 200],
+      "wind_direction_deg": [0, 360],
+      "pressure_hpa": [950, 1050],
+      "precipitation_mm": [0, 100],
+      "visibility_km": [0, 50],
+      "uv_index": [0, 15]
+    },
+    "duplicates": {
+      "_comment": "Día duplicado (31/10/2026): se queda la serie coherente con el día anterior y el siguiente. 'features' son las variables que se comparan y su escala (desviación típica global de la Fase 1). min_margin: por debajo de esta confianza se avisa en el log.",
+      "step_minutes": 5,
+      "context_steps": 3,
+      "features": {"temperature_c": 2.88, "humidity_pct": 6.89, "pressure_hpa": 1.34, "wind_speed_kmh": 3.79},
+      "min_margin": 0.10
+    },
+    "station_outliers": {
+      "_comment": "Se marca (no se cuarentena) una lectura que se desvía de la mediana de todas las estaciones en el mismo instante más de max_deviation.",
+      "min_stations": 5,
+      "max_deviation": {"pressure_hpa": 5.0},
+      "chunk_days": 30
+    }
+  },
+
+  "events": {
+    "types": ["accident", "construction", "fire", "flood", "hazmat_spill", "lane_closure",
+              "medical_emergency", "power_outage", "public_event", "storm"],
+    "severities": ["low", "medium", "high", "critical"],
+    "road_event_types": ["accident", "lane_closure", "construction"],
+    "tracked_fields": ["resolved_at_utc", "is_active"],
+    "content_duplicates": true
+  },
+
+  "roads": {
+    "atypical_speed": {"residential_max_kmh": 50, "min_any_kmh": 20},
+    "length_tolerance": 0.02
+  }
+}
