@@ -67,7 +67,8 @@ def test_seed_from_phase1_files_then_incremental(pg_conn, runner, tmp_path):
     assert store.get_watermark("readings", STATIONS[0]) == dt("2020-01-31T23:55:01Z")
     rec = store.query("""SELECT rec FROM raw.api_responses r, jsonb_array_elements(r.payload) rec
                           WHERE endpoint = 'readings' LIMIT 1""")[0][0]
-    assert json.loads(rec)["temperature_c"] == 28.0       # numérico, como en la API
+    rec = rec if isinstance(rec, dict) else json.loads(rec)  # psycopg ya devuelve jsonb como dict
+    assert rec["temperature_c"] == 28.0                    # numérico, como en la API
 
     s = runner(store, "2020-02-10T00:00:00Z", conn=pg_conn, endpoints=["readings"])
     assert s["status"] == "success"
