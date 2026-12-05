@@ -1,5 +1,7 @@
 # Pipeline de carga · Isla de Aruba
 
+[![Tests](https://github.com/alejandrogrima/proyecto_big_data/actions/workflows/tests.yml/badge.svg)](https://github.com/alejandrogrima/proyecto_big_data/actions/workflows/tests.yml)
+
 Proyecto de Big Data I · Fase 2 (Data Preparation).
 Extrae los datos de la API del Gobierno de Aruba y de fuentes públicas externas, los limpia y los carga en un modelo en estrella en PostgreSQL para analizarlos con Power BI.
 
@@ -95,7 +97,7 @@ Para borrar la base de datos y probar una carga desde cero: `docker compose down
 1. Cada uno trabaja en **su rama** y **solo toca su carpeta**. Los ficheros compartidos (`main.py`, `src/utils/`, `docker-compose.yml`) se cambian a través de Alejandro.
 2. Antes de empezar: `git pull` en `main` y traerlo a tu rama.
 3. Commits pequeños y frecuentes, con mensajes que digan qué cambia.
-4. Todo entra en `main` mediante **pull request**, revisado por otro compañero.
+4. Todo entra en `main` mediante **pull request**, revisado por otro compañero. GitHub ejecuta los tests automáticamente en cada pull request (`.github/workflows/tests.yml`): solo se fusiona si salen en verde.
 5. Nunca se suben datos ni el `.env`.
 6. El código del pipeline va en `.py`; los notebooks son solo para explorar.
 7. Si añades una librería, añádela a `requirements.txt` en tu pull request.
