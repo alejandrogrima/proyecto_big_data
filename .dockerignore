@@ -1,0 +1,22 @@
+# Lo que NO entra en la imagen del pipeline (como .gitignore, pero para Docker)
+
+# Credenciales: se pasan al arrancar con env_file, nunca dentro de la imagen
+.env
+
+# Datos y salidas: se comparten con volúmenes al ejecutar (ver docker-compose.yml)
+data/
+logs/
+reports/
+
+# Entornos y cachés de Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Lo que no hace falta para ejecutar el pipeline
+.git/
+.github/
+notebooks/
+docs/

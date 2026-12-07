@@ -13,9 +13,9 @@ API + fuentes externas → raw → staging (+ quarantine) → dw (estrella) → 
 ## Requisitos
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (en Windows, con WSL2 activado)
-- Python 3.11 o superior
 - Git
 - VPN de la universidad conectada (solo para extraer de la API)
+- Python 3.11 o superior: **solo si quieres ejecutar el pipeline fuera de Docker** (lo más cómodo mientras se programa)
 
 ## Instalación desde cero
 
@@ -30,7 +30,13 @@ cp .env.example .env          # en Windows (PowerShell): copy .env.example .env
 # 3. Arrancar la base de datos
 docker compose up -d
 
-# 4. Crear el entorno de Python e instalar dependencias
+# 4. Construir la imagen del pipeline (Python 3.12 + librerías + código)
+docker compose build pipeline
+```
+
+Con esto ya se puede ejecutar todo con Docker. Para ejecutar el pipeline con tu propio Python (por ejemplo, mientras programas, sin reconstruir la imagen), además:
+
+```bash
 python -m venv .venv
 .venv\Scripts\activate        # Windows  ·  en Mac/Linux: source .venv/bin/activate
 pip install -r requirements.txt
@@ -38,11 +44,24 @@ pip install -r requirements.txt
 
 ## Ejecución
 
+**Con Docker** (la forma de referencia: misma versión de Python y de librerías para todos):
+
 ```bash
-python main.py --mode seed          # primera carga desde los ficheros de la Fase 1 (en data/fase1/)
-python main.py --mode full          # carga completa desde la API
-python main.py --mode incremental   # solo lo nuevo desde la última carga
-pytest                              # tests
+docker compose run --rm pipeline --mode seed          # primera carga desde los ficheros de la Fase 1 (en data/fase1/)
+docker compose run --rm pipeline --mode full          # carga completa desde la API
+docker compose run --rm pipeline --mode incremental   # solo lo nuevo desde la última carga
+docker compose run --rm --entrypoint pytest pipeline  # tests dentro del contenedor
+```
+
+`run --rm` crea un contenedor del pipeline, ejecuta `main.py` con el modo indicado y lo borra al terminar (los datos quedan en la base de datos). Cada vez que cambie el código hay que volver a construir la imagen con `docker compose build pipeline`; gracias a la caché de Docker tarda unos segundos. Los logs e informes aparecen en `logs/` y `reports/` de tu carpeta.
+
+**Con tu Python** (con el entorno `.venv` activado):
+
+```bash
+python main.py --mode seed
+python main.py --mode full
+python main.py --mode incremental
+pytest
 ```
 
 Para el modo `seed`, copia en `data/fase1/` los ficheros descargados en la Fase 1 (`stations.json`, `pois.json`, `roads.json`, `poi_types.json`, `road_types.json`, `readings.csv`, `events.json`).
@@ -83,7 +102,7 @@ Para borrar la base de datos y probar una carga desde cero: `docker compose down
 
 | Carpeta | Contenido | Responsable |
 |---|---|---|
-| `main.py`, `src/utils/`, `docker-compose.yml`, `sql/init/` | Orquestación, conexión, configuración, logs | Alejandro |
+| `main.py`, `src/utils/`, `docker-compose.yml`, `Dockerfile`, `.dockerignore`, `sql/init/` | Orquestación, contenedores, conexión, configuración, logs | Alejandro |
 | `src/extract/`, `config/extract.json`, `sql/ddl/01_meta_raw.sql` | API → raw, watermarks y log de ejecuciones | A |
 | `src/transform/`, `config/transform.json`, `sql/ddl/02_staging.sql` | raw → staging + cuarentena, reglas de calidad, historial de eventos | B |
 | `src/external/`, `src/quality/` | Fuentes externas y controles de calidad | C |

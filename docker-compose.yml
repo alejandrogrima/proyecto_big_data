@@ -1,7 +1,14 @@
-# Base de datos del pipeline: PostgreSQL 16 + PostGIS.
-# Uso:  docker compose up -d      (arrancar)
-#       docker compose down       (parar, conserva los datos)
-#       docker compose down -v    (parar y BORRAR los datos, para probar una carga desde cero)
+# Dos servicios:
+#   db        PostgreSQL 16 + PostGIS. Siempre encendido.
+#   pipeline  Nuestro código (imagen construida con el Dockerfile). Se enciende, ejecuta main.py y se borra.
+#
+# Base de datos:
+#   docker compose up -d                       arrancar (solo arranca db)
+#   docker compose down                        parar, conserva los datos
+#   docker compose down -v                     parar y BORRAR los datos (para probar una carga desde cero)
+# Pipeline:
+#   docker compose build pipeline              construir la imagen (otra vez cada vez que cambie el código)
+#   docker compose run --rm pipeline --mode incremental
 services:
   db:
     image: postgis/postgis:16-3.4
@@ -16,6 +23,22 @@ services:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       retries: 10
+
+  pipeline:
+    build: .
+    image: aruba_pipeline
+    env_file: .env                 # la contraseña y la URL de la API se pasan al arrancar, no van en la imagen
+    environment:
+      POSTGRES_HOST: db            # dentro de Docker la base de datos se llama "db"; localhost sería el propio contenedor
+      POSTGRES_PORT: "5432"        # puerto interno de la red de Docker, aunque en tu PC hayas publicado otro
+    depends_on:
+      db:
+        condition: service_healthy # no arranca hasta que la base de datos responde
+    volumes:                       # carpetas compartidas con tu ordenador
+      - ./data:/app/data           # ficheros de la Fase 1 para el modo seed
+      - ./logs:/app/logs           # los logs aparecen en tu carpeta logs/
+      - ./reports:/app/reports     # los informes de calidad, en tu carpeta reports/
+    profiles: ["pipeline"]         # "docker compose up -d" no lo arranca: se lanza solo con "run"
 
 volumes:
   pgdata:
