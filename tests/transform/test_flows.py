@@ -241,7 +241,8 @@ def test_diagnostics_dst_detection():
 
 def test_run_diagnostics_saves_results():
     store = MemoryStaging()
-    store._uv = {"2025-01": {11: 5, 12: 8, 13: 6}, "2025-07": {11: 5, 12: 8, 13: 6}}
+    full_month = {h: max(0.0, 8 - abs(h - 12)) for h in range(24)}             # pico a las 12, las 24 horas
+    store._uv = {"2025-01": full_month, "2025-07": full_month}
     import math
     store._daily = {"temperature_c": {h: 28 + 3 * math.cos((h - 2) * math.pi / 12) for h in range(24)},
                     "humidity_pct": {h: 70 + 10 * math.cos((h - 14) * math.pi / 12) for h in range(24)},
@@ -250,3 +251,34 @@ def test_run_diagnostics_saves_results():
     assert out["timezone"]["dst_suspected"] is False
     assert out["cycle"]["temperature_c"]["fits_12h_shift"] is True
     assert [n for n, _ in store.diagnostics] == ["timezone_uv_peak", "temperature_cycle_vs_uv"]
+
+
+def test_diagnostics_humidity_is_judged_inverted():
+    """La humedad correcta es máxima de noche: debe ir al revés que el UV."""
+    import math
+    uv = {h: max(0.0, 8 - abs(h - 12)) for h in range(24)}
+    store = MemoryStaging()
+    store._uv = {}
+    correct = {h: 70 + 10 * math.cos((h - 4) * math.pi / 12) for h in range(24)}    # máximo a las 4, mínimo a las 16
+    store._daily = {"temperature_c": {}, "humidity_pct": correct, "uv_index": uv}
+    out = diagnostics.run_diagnostics(store, cfg(), "r1", LOG)
+    assert out["cycle"]["humidity_pct"]["fits_12h_shift"] is False
+    assert out["cycle"]["humidity_pct"]["expected_corr_with_uv"] == "negativa"
+
+    shifted = {h: 70 + 10 * math.cos((h - 14) * math.pi / 12) for h in range(24)}   # máximo a las 14: desfasada
+    store._daily = {"temperature_c": {}, "humidity_pct": shifted, "uv_index": uv}
+    out = diagnostics.run_diagnostics(store, cfg(), "r2", LOG)
+    assert out["cycle"]["humidity_pct"]["fits_12h_shift"] is True
+    assert out["cycle"]["humidity_pct"]["peak_hour"] == 14
+
+
+def test_diagnostics_skips_incomplete_months():
+    """Un mes con datos solo en algunas horas (2019-12) no debe disparar la sospecha de horario de verano."""
+    store = MemoryStaging()
+    full_month = {h: max(0.0, 8 - abs(h - 12)) for h in range(24)}
+    store._uv = {"2019-12": {23: 0.0}, "2020-01": full_month, "2020-07": full_month}
+    store._daily = {}
+    out = diagnostics.run_diagnostics(store, cfg(), "r1", LOG)
+    assert out["timezone"]["dst_suspected"] is False
+    assert out["timezone"]["months"] == 2
+    assert out["timezone"]["months_skipped"] == ["2019-12"]
