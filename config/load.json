@@ -1,0 +1,4 @@
+{
+  "nearest_poi_types": ["hospital", "shelter"],
+  "nearest_poi_top_n": 3
+}
