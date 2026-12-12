@@ -20,6 +20,12 @@ document_rule(
     "src/transform/diagnostics.py::best_shift (diagnóstico; el dato NO se modifica)")
 
 
+# Signo esperado de la correlación con el UV si el dato es correcto: la temperatura sube con el UV;
+# la humedad, al revés (máxima de noche). Se multiplica el perfil por el signo antes de comparar,
+# así que las correlaciones guardadas ya van orientadas: positiva = encaja con lo esperado.
+EXPECTED_SIGN = {"temperature_c": 1, "humidity_pct": -1}
+
+
 def peak_hour(profile):
     """profile: {hora: valor}. Hora del máximo."""
     return max(profile, key=lambda h: profile[h])
@@ -69,25 +75,32 @@ def run_diagnostics(store, cfg, run_id, log):
     """Calcula los dos diagnósticos sobre stg_readings y los guarda en meta.diagnostics."""
     tz = cfg["time"]["source_timezone"]
     monthly = store.uv_profile_by_month(tz)           # {'YYYY-MM': {hora: uv_medio}}
-    peaks = {m: peak_hour(p) for m, p in monthly.items() if p}
+    peaks = {m: peak_hour(p) for m, p in monthly.items() if len(p) == 24}   # solo meses con datos en las 24 horas
+    skipped = sorted(m for m, p in monthly.items() if len(p) != 24)
     tz_result = {"source_timezone": tz, "months": len(peaks),
                  "peak_hours_found": sorted(set(peaks.values())),
-                 "dst_suspected": dst_suspected(peaks) if peaks else None}
+                 "dst_suspected": dst_suspected(peaks) if peaks else None,
+                 "months_skipped": skipped}
     store.save_diagnostic(run_id, "timezone_uv_peak", tz_result)
-    log.info("Diagnóstico zona horaria: pico UV a las %s h (hora local) · ¿horario de verano? %s",
-             tz_result["peak_hours_found"], tz_result["dst_suspected"])
+    log.info("Diagnóstico zona horaria: pico UV a las %s h (hora local) en %s meses · ¿horario de verano? %s"
+             " · meses descartados por incompletos: %s",
+             tz_result["peak_hours_found"], tz_result["months"], tz_result["dst_suspected"],
+             ", ".join(skipped) or "ninguno")
 
     prof = store.daily_profile(cfg["time"]["local_timezone"])   # {'temperature_c': {h: v}, 'humidity_pct': ..., 'uv_index': ...}
     if not prof.get("uv_index"):
         return {"timezone": tz_result, "cycle": None}
     cycle = {}
-    for var in ("temperature_c", "humidity_pct"):
+    for var, sign in EXPECTED_SIGN.items():
         if prof.get(var):
-            shift, corr_best, _ = best_shift(prof[var], prof["uv_index"])
-            fits, c0, c12 = fits_12h_shift(prof[var], prof["uv_index"])
+            oriented = {h: sign * v for h, v in prof[var].items()}
+            shift, corr_best, _ = best_shift(oriented, prof["uv_index"])
+            fits, c0, c12 = fits_12h_shift(oriented, prof["uv_index"])
             cycle[var] = {"fits_12h_shift": fits, "corr_without_shift": round(c0, 3),
                           "corr_with_12h_shift": round(c12, 3), "best_shift_hours": shift,
-                          "corr_with_best_shift": round(corr_best, 3), "peak_hour": peak_hour(prof[var])}
+                          "corr_with_best_shift": round(corr_best, 3),
+                          "expected_corr_with_uv": "positiva" if sign > 0 else "negativa",
+                          "peak_hour": peak_hour(prof[var])}       # pico del dato original, sin orientar
     cycle["uv_peak_hour"] = peak_hour(prof["uv_index"])
     store.save_diagnostic(run_id, "temperature_cycle_vs_uv", cycle)
     log.info("Diagnóstico ciclo diario: %s", cycle)
