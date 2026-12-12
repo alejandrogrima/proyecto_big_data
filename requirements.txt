@@ -5,4 +5,5 @@ psycopg[binary]>=3.1
 SQLAlchemy>=2.0
 python-dotenv>=1.0
 tzdata          # zonas horarias en Windows (la transformación usa America/Aruba)
+holidays>=0.50    # festivos de Aruba (fuentes externas)
 pytest>=8.0
