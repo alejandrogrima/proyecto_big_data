@@ -11,7 +11,7 @@ Cada decisión del grupo: qué se eligió, qué alternativas había y por qué. 
 | 2 | 01/12/2026 | PostgreSQL 16 + PostGIS en Docker | MySQL, SQL Server, PostgreSQL instalado a mano | Zonas horarias con nombre, cálculo de distancias en SQL, JSONB para raw, upserts con `ON CONFLICT`, conector nativo en Power BI; Docker da a todos la misma base de datos |
 | 3 | 01/12/2026 | Cinco capas en esquemas: `meta`, `raw`, `staging`, `quarantine`, `dw` | Una sola capa, ficheros sueltos | Cada bloque escribe en su capa (se puede trabajar en paralelo), trazabilidad y recuentos entre capas |
 | 4 | 01/12/2026 | Carga completa + incremental con watermark, en batch (micro-batch justificable para el caso de uso) | Solo carga completa, streaming con Kafka | La API funciona por petición (pull) y el volumen es pequeño; Kafka queda como trabajo futuro |
-| 5 | 01/12/2026 | Fuentes externas que complementan los datos: OSM, calendario de festivos, censo | Open-Meteo/ERA5 para verificar la meteorología | Los datos son sintéticos (lo confirmó el profesor): verificarlos contra datos reales no tiene sentido |
+| 5 | 01/12/2026 | Fuentes externas que complementan los datos: OSM y calendario de festivos (el censo queda como trabajo futuro) | Open-Meteo/ERA5 para verificar la meteorología | Los datos son sintéticos (lo confirmó el profesor): verificarlos contra datos reales no tiene sentido |
 
 ## Extracción
 
@@ -25,6 +25,7 @@ Cada decisión del grupo: qué se eligió, qué alternativas había y por qué. 
 | 11 | 03/12/2026 | Carreteras: se aceptan 5.497 de las 5.507 que anuncia la API | Seguir reintentando hasta tener 5.507 | Tras 8 pasadas con distintos tamaños de página siempre salen 5.497, igual que en la Fase 1: el `total` de `/roads` no es alcanzable. Se registra como defecto conocido de la API |
 | 12 | 03/12/2026 | Antes de extraer se comprueba `/health` (10 s); si no responde, no se extrae nada y la ejecución acaba en `failed` | Dejar que cada endpoint agote sus reintentos | Sin VPN, la primera prueba tardó 34 minutos en fallar; ahora falla en segundos sin mover ningún watermark |
 | 13 | 04/12/2026 | En modo incremental, el inventario solo se descarga si la última copia tiene más de una semana (`refresh_hours` = 168) | Descargarlo en cada ejecución; refrescarlo cada 24 h | Las carreteras tardan unos 25 minutos por el fallo de paginación y el inventario casi no cambia; el incremental pasa de ~25 minutos a ~1 minuto. `--mode full` o `-e` lo fuerzan |
+| 22 | 13/12/2026 | Una descarga del inventario cuenta como refresco aunque no traiga cambios: la fecha se toma de las ejecuciones en las que el endpoint terminó bien, no solo de las filas de raw | Mirar solo la fecha de la última fila de raw | Si el inventario no cambia, las respuestas son idénticas y no se guardan otra vez, así que raw se quedaba con la fecha de la primera descarga y las carreteras se volvían a bajar en cada ejecución. Un test reproduce el caso |
 
 ## Transformación
 
@@ -44,10 +45,41 @@ Cada decisión del grupo: qué se eligió, qué alternativas había y por qué. 
 | 20 | 04/12/2026 | Las tablas se crean al arrancar (`main.py`, `python -m src.extract`, `python -m src.transform`) con DDL idempotente | Crear las tablas a mano con `--init-db` | Cualquiera puede lanzar cualquier parte sin pasos previos |
 | 21 | 05/12/2026 | Tests automáticos en GitHub Actions, con un PostgreSQL + PostGIS temporal, en cada push a `main` y en cada pull request | Ejecutar los tests solo en local | Detecta roturas al integrar el trabajo de cada uno; prueba también los scripts SQL y los tests de integración. En su primera ejecución ya encontró un fallo en un test |
 
-## Pendientes de decidir
+## Transformación: decisiones posteriores
 
-| Tema | Opciones | Qué sabemos |
-|---|---|---|
-| Ciclo diario invertido de temperatura y humedad | Corregir desplazando 12 h, o dejarlo documentado | El diagnóstico confirma un error AM/PM: la temperatura tiene su máximo a las 2 h y, desplazada 12 h, su correlación con el UV pasa de −0,80 a +0,80. La humedad tiene el mismo desfase (máximo a las 14 h). Corregir obliga a esperar 12 h para las lecturas más recientes |
-| Diagnóstico de la humedad | Invertir el criterio del diagnóstico | La humedad debe correlacionar negativamente con el UV, no positivamente como la temperatura |
-| Meses incompletos en el diagnóstico de la hora | Ignorar los meses sin las 24 horas | Evita el falso aviso de horario de verano provocado por 2019-12 |
+| # | Fecha | Decisión | Alternativas descartadas | Motivo |
+|---|---|---|---|---|
+| 23 | 08/12/2026 | El diagnóstico evalúa la humedad al revés que la temperatura (lo correcto es una correlación negativa con el UV) y solo usa los meses con datos en las 24 horas | Mismo criterio para las dos variables; usar todos los meses | Con el criterio anterior el desfase de la humedad no se detectaba, y 2019-12 (una sola hora de datos) daba un falso aviso de horario de verano |
+| 24 | 13/12/2026 | Desfase AM/PM de temperatura y humedad: se documenta (R-READ-09) y no se corrige en esta entrega; los análisis horarios de esas dos variables usan agregados diarios | Corregirlo desplazando 12 h | El diagnóstico lo confirma (temperatura: correlación con el UV de −0,80 sin desplazar y +0,80 desplazada 12 h; humedad con el máximo a las 14 h). Corregirlo exige mover valores entre filas y esperar 12 h para las lecturas recientes; propuesto como trabajo futuro con columnas corregidas que conserven las originales |
+
+## Fuentes externas y calidad
+
+| # | Fecha | Decisión | Alternativas descartadas | Motivo |
+|---|---|---|---|---|
+| 25 | 12/12/2026 | OpenStreetMap (Overpass) para servicios de emergencia, colegios y hoteles, y `python-holidays` para festivos y Carnaval | Banco Mundial, AHATA | OSM ya estaba identificada en la Fase 1 y se une por posición con eventos y POIs; las fuentes económicas son anuales o mensuales y de toda la isla |
+| 26 | 12/12/2026 | La respuesta original se guarda en `raw.ext_downloads` y el resto del pipeline la usa a través de vistas de staging (`stg_ext_osm_pois`, `stg_ext_calendar`) | Tablas de staging propias | Una sola copia de cada descarga, con su licencia; las vistas siempre muestran la última |
+| 27 | 12/12/2026 | OSM solo se vuelve a pedir si la copia tiene más de 7 días; se prueban tres servidores en tres vueltas y, si todos fallan, se mantiene la copia anterior y la ejecución queda en `partial` | Pedirlo en cada ejecución; parar el pipeline si falla | Overpass falla a menudo (502) y sus condiciones de uso piden no saturarlo; el resto del pipeline no debe depender de él |
+| 28 | 12/12/2026 | Calidad: 38 controles en cada ejecución. Gravedad `error` deja la ejecución en `partial`; `warning` solo informa. Un control sin tabla o sin nada que contar se marca como omitido | Un único nivel de gravedad; dar por superado un recuento vacío | Distinguir problemas que invalidan la carga de los ya conocidos (los 3 cortes de carril sin carretera de la Fase 1) |
+| 29 | 12/12/2026 | Un informe por ejecución en `reports/quality_<run_id>.md`, con la comparación con los 15 problemas de la Fase 1 y las métricas de cruce de las fuentes externas | Solo los resultados en la base de datos | Lo pide la Tarea 6 y se puede leer sin consultar la base de datos |
+
+## Modelo y carga
+
+| # | Fecha | Decisión | Alternativas descartadas | Motivo |
+|---|---|---|---|---|
+| 30 | 10/12/2026 | Modelo en estrella con 4 hechos (`fact_readings`, `fact_events`, `fact_event_history`, `fact_event_nearest_poi`) y 9 dimensiones; fecha, hora y estación compartidas | Tablas planas, copo de nieve | Orientado a Power BI: dos procesos de negocio (meteorología y eventos) con dimensiones comunes |
+| 31 | 10/12/2026 | Claves subrogadas en las dimensiones, conservando la clave de la API como `UNIQUE` | Usar directamente los UUID de la API | Carga idempotente con `ON CONFLICT` sobre la clave natural y claves pequeñas en los hechos |
+| 32 | 10/12/2026 | `fact_readings` con clave natural (estación, instante) y particionada por año | Clave subrogada sin particiones | 8,8 millones de filas: índices más pequeños y sin una clave que no aporta |
+| 33 | 10/12/2026 | Cada evento se une a su estación más cercana, que le asigna la zona y hace de puente con la meteorología | No relacionar eventos y lecturas | La API no tiene ninguna clave común entre eventos y estaciones |
+| 34 | 10/12/2026 | Filas especiales en `dim_road`: 0 = el evento no es de carretera; −1 = carretera no inventariada | Dejar la clave nula | Ningún evento se pierde en las uniones de Power BI |
+| 35 | 10/12/2026 | Toda la carga en una transacción; si los recuentos de staging y dw no cuadran, falla sin dejar nada a medias. Cada paso queda en `meta.dw_load_steps` | Cargar tabla a tabla sin comprobar | Garantiza la integridad y da al informe de calidad las cifras de cada paso |
+| 36 | 10/12/2026 | Las lecturas tienen su propia marca de agua (`meta.dw_watermarks`); en `full` y `seed` se recarga todo | Recargar las 8,8 millones de lecturas en cada ejecución | La carga completa tarda unos 5 minutos; la incremental, segundos |
+| 37 | 10/12/2026 | Servicios cercanos: los 3 POIs más cercanos de tipo hospital o refugio (`config/load.json`) | Calcular las distancias en Power BI | PostGIS lo calcula una vez en la carga; los tipos se cambian sin tocar el código |
+
+## Pendientes
+
+| Tema | Situación |
+|---|---|
+| Festivos en `dim_date` | El calendario ya está en `staging.stg_ext_calendar`; falta añadir la marca de festivo y Carnaval a la dimensión (trabajo futuro) |
+| Servicios de OSM en el modelo | Comisarías y parques de bomberos están en `staging.stg_ext_osm_pois` y en el informe de calidad; los servicios cercanos de `dw` usan todavía solo hospitales y refugios de la API |
+| Corrección AM/PM | Ver decisión 24 (trabajo futuro) |
+| Cuarentena del día duplicado | R-READ-07 suma 20.736 lecturas frente a las 3.456 de la Fase 1: comprobar por fecha qué días son |
