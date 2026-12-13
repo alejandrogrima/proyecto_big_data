@@ -156,9 +156,19 @@ class PostgresStore:
         self.conn.commit()
 
     def last_extracted_at(self, endpoint):
-        """Fecha de la última respuesta guardada de un endpoint (None si no hay ninguna)."""
-        row = self._one("SELECT max(extracted_at) FROM raw.api_responses WHERE endpoint = %s",
-                        (endpoint,))
+        """Fecha de la última descarga completa de un endpoint (None si no hay ninguna).
+
+        No basta con mirar raw: si el inventario no ha cambiado, las respuestas son idénticas,
+        no se guardan otra vez y raw sigue con la fecha de la primera descarga. Por eso cuenta
+        también cada ejecución (no seed) en la que el endpoint terminó bien.
+        """
+        row = self._one("""SELECT GREATEST(
+                                 (SELECT max(extracted_at) FROM raw.api_responses WHERE endpoint = %s),
+                                 (SELECT max(p.started_at)
+                                    FROM meta.run_endpoints e
+                                    JOIN meta.pipeline_runs p USING (run_id)
+                                   WHERE e.endpoint = %s AND e.status = 'ok' AND p.mode <> 'seed'))""",
+                        (endpoint, endpoint))
         return parse_ts(row[0]) if row and row[0] else None
 
     def latest_inventory_ids(self, endpoint, id_field="id"):

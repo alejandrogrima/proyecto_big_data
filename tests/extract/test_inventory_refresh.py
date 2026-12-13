@@ -41,3 +41,27 @@ def test_refresh_hours_zero_means_always(runner, cfg):
     runner(store, UNTIL)
     s = runner(store, UNTIL_NEXT)
     assert s["detail"]["stations|*"]["status"] == "ok"
+
+
+def _age(store, days):
+    """Envejece todo lo guardado en el store, como si hubieran pasado `days` días."""
+    from datetime import timedelta
+    for r in store.responses:
+        if r["extracted_at"]:
+            r["extracted_at"] -= timedelta(days=days)
+    for st in store.run_endpoints.values():
+        if st.get("saved_at"):
+            st["saved_at"] -= timedelta(days=days)
+
+
+def test_identical_refresh_counts_as_refresh(runner):
+    """Si el inventario no ha cambiado, la descarga no añade filas a raw (son idénticas), pero
+    cuenta igual como refresco: la siguiente ejecución de la semana no debe repetirla."""
+    store = MemoryStore()
+    runner(store, UNTIL)                                   # 1ª descarga
+    _age(store, 8)                                         # pasa más de una semana
+    s = runner(store, UNTIL_NEXT)                          # toca refrescar: mismas respuestas
+    assert s["detail"]["stations|*"]["status"] == "ok"
+    s = runner(store, UNTIL_NEXT)                          # justo después: ya no toca
+    assert s["detail"]["stations|*"]["status"] == "up_to_date"
+    assert s["detail"]["roads|*"]["status"] == "up_to_date"

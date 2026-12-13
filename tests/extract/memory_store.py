@@ -6,7 +6,7 @@ Implementa la misma interfaz y la misma semántica: idempotencia por
 import json
 
 from src.extract.store import sha256_text
-from src.extract.timeutils import parse_ts
+from src.extract.timeutils import now_utc, parse_ts
 
 
 class MemoryStore:
@@ -22,7 +22,8 @@ class MemoryStore:
                                  records=records, errors=errors)
 
     def save_run_endpoint(self, run_id, endpoint, entity, st):
-        self.run_endpoints[(run_id, endpoint, entity)] = dict(st)
+        # saved_at hace el papel de pipeline_runs.started_at en la consulta de PostgresStore
+        self.run_endpoints[(run_id, endpoint, entity)] = dict(st, saved_at=now_utc())
 
     def log_error(self, run_id, endpoint, entity, message, window=None, status=None, attempts=None):
         self.errors.append((run_id, endpoint, entity, message))
@@ -58,6 +59,9 @@ class MemoryStore:
 
     def last_extracted_at(self, endpoint):
         dates = [r["extracted_at"] for r in self.responses if r["endpoint"] == endpoint and r["extracted_at"]]
+        dates += [st["saved_at"] for (run_id, ep, _), st in self.run_endpoints.items()
+                  if ep == endpoint and st.get("status") == "ok"
+                  and self.runs.get(run_id, {}).get("mode") != "seed"]
         return max(dates) if dates else None
 
     def latest_inventory_ids(self, endpoint, id_field="id"):
