@@ -1,0 +1,23 @@
+{
+  "_comment": "Fuentes externas. Sin credenciales.",
+  "refresh_days": 7,
+  "osm": {
+    "urls": ["https://overpass-api.de/api/interpreter",
+             "https://overpass.kumi.systems/api/interpreter",
+             "https://maps.mail.ru/osm/tools/overpass/api/interpreter"],
+    "user_agent": "aruba-bigdata-etl/1.0",
+    "timeout_seconds": 120,
+    "rounds": 3,
+    "pause_seconds": 5,
+    "amenities": ["hospital", "clinic", "police", "fire_station", "school"],
+    "tourism": ["hotel"],
+    "license": "ODbL 1.0 · © OpenStreetMap contributors"
+  },
+  "calendar": {
+    "country": "AW",
+    "first_year": 2019,
+    "years_ahead": 1,
+    "license": "Librería python-holidays (licencia MIT)"
+  },
+  "match": {"poi_max_distance_m": 200}
+}
